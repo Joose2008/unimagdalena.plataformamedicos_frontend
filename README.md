@@ -1,16 +1,67 @@
-# React + Vite
+# Plataforma de Gestión Médica — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplicación web para la gestión de citas médicas. Consume la API REST del backend en `http://localhost:8080`.
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Tecnologías
 
-## React Compiler
+| Tecnología | Versión |
+|---|---|
+| React | 19 |
+| Vite | 8 |
+| react-router-dom | 7 |
+| recharts | 3 |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the ESLint configuration
+## Requisitos previos
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- Node.js 18+
+- El backend debe estar corriendo en `http://localhost:8080`
+
+---
+
+## Instalación y ejecución
+
+```bash
+# Instalar dependencias
+npm install
+
+# Iniciar en modo desarrollo
+npm run dev
+```
+
+La aplicación arranca en `http://localhost:5173`.
+
+---
+
+## Compilar para producción
+
+```bash
+npm run build
+```
+
+---
+
+## Módulos disponibles
+
+| Módulo | Ruta | Roles |
+|---|---|---|
+| Dashboard | `/` | ADMIN, DOCTOR, RECEPTIONIST |
+| Usuarios | `/users` | ADMIN |
+| Pacientes | `/patients` | ADMIN, RECEPTIONIST |
+| Doctores | `/doctors` | ADMIN, RECEPTIONIST, DOCTOR |
+| Catálogo | `/catalogos` | ADMIN |
+| Consultorios | `/offices` | ADMIN |
+| Citas | `/appointments` | ADMIN, RECEPTIONIST, DOCTOR |
+| Disponibilidad | `/availability` | ADMIN, RECEPTIONIST, DOCTOR |
+| Reportes | `/reports` | ADMIN |
+
+---
+
+## Credenciales de prueba
+
+| Email | Contraseña | Rol |
+|---|---|---|
+| `admin@admin.com` | `Admin1234` | ADMIN |
