@@ -2,25 +2,36 @@ import { useEffect, useState } from 'react';
 import {
   getAppointments, createAppointment, confirmAppointment,
   cancelAppointment, completeAppointment, noShowAppointment,
-  getPatients, getDoctors, getOffices, getAppointmentTypes
+  getOffices, getAppointmentTypes, searchDoctors, searchPatients
 } from '../api/services';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
+import { hasRole } from '../utils/auth';
 
-const STATUS_COLORS = {
-  SCHEDULED: 'bg-yellow-100 text-yellow-800',
-  CONFIRMED: 'bg-blue-100 text-blue-800',
-  COMPLETED: 'bg-green-100 text-green-800',
-  CANCELLED: 'bg-red-100 text-red-800',
-  NO_SHOW: 'bg-gray-100 text-gray-600',
+const STATUS_CLASSES = {
+  SCHEDULED: 'badge-scheduled',
+  CONFIRMED: 'badge-confirmed',
+  COMPLETED: 'badge-completed',
+  CANCELLED: 'badge-cancelled',
+  NO_SHOW: 'badge-no-show',
 };
+
+const FILTERS = [
+  { key: 'ACTIVE', label: 'Activas' },
+  { key: 'COMPLETED', label: 'Completadas' },
+  { key: 'CANCELLED', label: 'Canceladas' },
+  { key: 'NO_SHOW', label: 'No Show' },
+  { key: 'ALL', label: 'Todas' },
+];
 
 export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState([]);
-  const [patients, setPatients] = useState([]);
-  const [doctors, setDoctors] = useState([]);
   const [offices, setOffices] = useState([]);
   const [types, setTypes] = useState([]);
+  const [patientQuery, setPatientQuery] = useState('');
+  const [patientSuggestions, setPatientSuggestions] = useState([]);
+  const [doctorQuery, setDoctorQuery] = useState('');
+  const [doctorSuggestions, setDoctorSuggestions] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
   const [showComplete, setShowComplete] = useState(false);
@@ -29,46 +40,101 @@ export default function AppointmentsPage() {
   const [observations, setObservations] = useState('');
   const [form, setForm] = useState({ patientId: '', doctorId: '', officeId: '', appointmentTypeId: '', startAt: '' });
   const [error, setError] = useState('');
+  const [activeFilter, setActiveFilter] = useState('ACTIVE');
+  const [loading, setLoading] = useState(false);
 
-  const load = () => {
-    getAppointments().then(r => setAppointments(r.data));
-    getPatients().then(r => setPatients(r.data));
-    getDoctors().then(r => setDoctors(r.data));
-    getOffices().then(r => setOffices(r.data));
-    getAppointmentTypes().then(r => setTypes(r.data));
+  const load = (filter) => {
+    setLoading(true);
+    getAppointments(filter).then(setAppointments).finally(() => setLoading(false));
+    getOffices().then(setOffices);
+    getAppointmentTypes().then(setTypes);
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load('ACTIVE'); }, []);
+
+  useEffect(() => {
+    if (!showCreate || patientQuery.trim().length < 2 || form.patientId) {
+      setPatientSuggestions([]);
+      return;
+    }
+
+    searchPatients(patientQuery).then(setPatientSuggestions).catch(() => setPatientSuggestions([]));
+  }, [patientQuery, form.patientId, showCreate]);
+
+  useEffect(() => {
+    if (!showCreate || doctorQuery.trim().length < 2 || form.doctorId) {
+      setDoctorSuggestions([]);
+      return;
+    }
+
+    searchDoctors(doctorQuery).then(setDoctorSuggestions).catch(() => setDoctorSuggestions([]));
+  }, [doctorQuery, form.doctorId, showCreate]);
+
+  const resetCreateForm = () => {
+    setForm({ patientId: '', doctorId: '', officeId: '', appointmentTypeId: '', startAt: '' });
+    setPatientQuery('');
+    setPatientSuggestions([]);
+    setDoctorQuery('');
+    setDoctorSuggestions([]);
+  };
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (!form.patientId || !form.doctorId) {
+      setError('Selecciona un paciente y un doctor de las sugerencias.');
+      return;
+    }
+
     try {
       await createAppointment({ ...form, startAt: form.startAt });
       setShowCreate(false);
-      setForm({ patientId: '', doctorId: '', officeId: '', appointmentTypeId: '', startAt: '' });
-      load();
-    } catch (err) { setError(err.response?.data?.message || 'Error al crear cita'); }
+      resetCreateForm();
+      load(activeFilter);
+    } catch (err) { setError(err.message || 'Error al crear cita'); }
+  };
+
+  const openCreate = () => {
+    setError('');
+    resetCreateForm();
+    setShowCreate(true);
+  };
+
+  const selectPatient = (patient) => {
+    setForm({ ...form, patientId: patient.id });
+    setPatientQuery(`${patient.name} - ${patient.documentNumber}`);
+    setPatientSuggestions([]);
+  };
+
+  const selectDoctor = (doctor) => {
+    setForm({ ...form, doctorId: doctor.id });
+    setDoctorQuery(`${doctor.name} - ${doctor.licenceNumber}`);
+    setDoctorSuggestions([]);
   };
 
   const handleConfirm = async (id) => {
-    try { await confirmAppointment(id); load(); }
-    catch (err) { alert(err.response?.data?.message || 'Error'); }
+    try { await confirmAppointment(id); load(activeFilter); }
+    catch (err) { alert(err.message || 'Error'); }
   };
 
   const handleCancel = async (e) => {
     e.preventDefault();
-    try { await cancelAppointment(selectedId, { cancellationReason: cancelReason }); setShowCancel(false); setCancelReason(''); load(); }
-    catch (err) { setError(err.response?.data?.message || 'Error'); }
+    try { await cancelAppointment(selectedId, { cancellationReason: cancelReason }); setShowCancel(false); setCancelReason(''); load(activeFilter); }
+    catch (err) { setError(err.message || 'Error'); }
+  };
+
+  const translateError = (msg) => {
+    if (msg?.includes('before its start time')) return 'No se puede realizar esta accion antes de la hora de inicio de la cita';
+    return msg || 'Error';
   };
 
   const handleComplete = async (e) => {
     e.preventDefault();
-    try { await completeAppointment(selectedId, { observations }); setShowComplete(false); setObservations(''); load(); }
-    catch (err) { setError(err.response?.data?.message || 'Error'); }
+    try { await completeAppointment(selectedId, { observations }); setShowComplete(false); setObservations(''); load(activeFilter); }
+    catch (err) { setError(translateError(err.message)); }
   };
 
   const handleNoShow = async (id) => {
-    try { await noShowAppointment(id); load(); }
-    catch (err) { alert(err.response?.data?.message || 'Error'); }
+    try { await noShowAppointment(id); load(activeFilter); }
+    catch (err) { alert(translateError(err.message)); }
   };
 
   const columns = [
@@ -78,49 +144,110 @@ export default function AppointmentsPage() {
     { key: 'startAt', label: 'Inicio', render: r => new Date(r.startAt).toLocaleString() },
     { key: 'endAt', label: 'Fin', render: r => new Date(r.endAt).toLocaleString() },
     { key: 'status', label: 'Estado', render: r => (
-      <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_COLORS[r.status]}`}>{r.status}</span>
+      <span className={`badge ${STATUS_CLASSES[r.status]}`}>{r.status}</span>
     )},
   ];
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-gray-800">Citas</h1>
-        <button onClick={() => { setError(''); setShowCreate(true); }} className="bg-blue-700 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-800">+ Nueva cita</button>
+      <div className="page-header">
+        <h1 className="page-title">Citas</h1>
+        {hasRole('ADMIN', 'RECEPTIONIST') && (
+          <button onClick={openCreate} className="btn btn-primary">+ Nueva cita</button>
+        )}
       </div>
 
+      <div className="filter-bar">
+        {FILTERS.map(f => (
+          <button
+            key={f.key}
+            className={`btn btn-sm ${activeFilter === f.key ? 'btn-primary' : 'btn-soft-neutral'}`}
+            disabled={loading}
+            onClick={() => { setActiveFilter(f.key); load(f.key); }}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {loading && <p className="text-muted">Cargando citas...</p>}
+
       <Table columns={columns} data={appointments} actions={(a) => (
-        <div className="flex gap-1 flex-wrap">
-          {a.status === 'SCHEDULED' && <button onClick={() => handleConfirm(a.id)} className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200">Confirmar</button>}
-          {(a.status === 'SCHEDULED' || a.status === 'CONFIRMED') && <button onClick={() => { setSelectedId(a.id); setError(''); setShowCancel(true); }} className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded hover:bg-red-200">Cancelar</button>}
-          {a.status === 'CONFIRMED' && <button onClick={() => { setSelectedId(a.id); setError(''); setShowComplete(true); }} className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded hover:bg-green-200">Completar</button>}
-          {a.status === 'CONFIRMED' && <button onClick={() => handleNoShow(a.id)} className="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded hover:bg-gray-200">No Show</button>}
+        <div className="action-group">
+          {hasRole('ADMIN', 'RECEPTIONIST') && a.status === 'SCHEDULED' && <button onClick={() => handleConfirm(a.id)} className="btn btn-sm btn-soft-primary">Confirmar</button>}
+          {hasRole('ADMIN', 'RECEPTIONIST') && (a.status === 'SCHEDULED' || a.status === 'CONFIRMED') && <button onClick={() => { setSelectedId(a.id); setError(''); setShowCancel(true); }} className="btn btn-sm btn-soft-danger">Cancelar</button>}
+          {hasRole('ADMIN', 'DOCTOR') && a.status === 'CONFIRMED' && <button onClick={() => { setSelectedId(a.id); setError(''); setShowComplete(true); }} className="btn btn-sm btn-soft-success">Completar</button>}
+          {hasRole('ADMIN', 'DOCTOR') && a.status === 'CONFIRMED' && <button onClick={() => handleNoShow(a.id)} className="btn btn-sm btn-soft-neutral">No Show</button>}
         </div>
       )} />
 
       {/* Crear cita */}
       {showCreate && (
         <Modal title="Nueva cita" onClose={() => setShowCreate(false)}>
-          <form onSubmit={handleCreate} className="space-y-3">
-            {error && <p className="text-red-500 text-sm">{error}</p>}
-            {[['patientId', 'Paciente', patients, p => p.name],
-              ['doctorId', 'Doctor', doctors, d => d.name],
-              ['officeId', 'Consultorio', offices, o => o.name],
+          <form onSubmit={handleCreate} className="form-stack">
+            {error && <p className="error-message">{error}</p>}
+            <div className="form-group autocomplete-field">
+              <label className="form-label">Paciente</label>
+              <input
+                className="form-input"
+                value={patientQuery}
+                onChange={e => {
+                  setPatientQuery(e.target.value);
+                  setForm({ ...form, patientId: '' });
+                }}
+                placeholder="Buscar por documento"
+                required
+              />
+              {patientSuggestions.length > 0 && (
+                <div className="suggestion-list">
+                  {patientSuggestions.map(patient => (
+                    <button type="button" key={patient.id} className="suggestion-item" onClick={() => selectPatient(patient)}>
+                      <span>{patient.name}</span>
+                      <small>{patient.documentNumber}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="form-group autocomplete-field">
+              <label className="form-label">Doctor</label>
+              <input
+                className="form-input"
+                value={doctorQuery}
+                onChange={e => {
+                  setDoctorQuery(e.target.value);
+                  setForm({ ...form, doctorId: '' });
+                }}
+                placeholder="Buscar por licencia"
+                required
+              />
+              {doctorSuggestions.length > 0 && (
+                <div className="suggestion-list">
+                  {doctorSuggestions.map(doctor => (
+                    <button type="button" key={doctor.id} className="suggestion-item" onClick={() => selectDoctor(doctor)}>
+                      <span>{doctor.name}</span>
+                      <small>{doctor.licenceNumber} - {doctor.specialty?.name}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {[['officeId', 'Consultorio', offices, o => o.name],
               ['appointmentTypeId', 'Tipo de cita', types, t => `${t.name} (${t.durationMinutes} min)`],
             ].map(([field, label, options, display]) => (
-              <div key={field}>
-                <label className="text-xs text-gray-500">{label}</label>
-                <select className="w-full border rounded-lg px-3 py-2 text-sm mt-1" value={form[field]} onChange={e => setForm({...form, [field]: e.target.value})} required>
+              <div key={field} className="form-group">
+                <label className="form-label">{label}</label>
+                <select className="form-select" value={form[field]} onChange={e => setForm({...form, [field]: e.target.value})} required>
                   <option value="">Seleccionar...</option>
                   {options.map(o => <option key={o.id} value={o.id}>{display(o)}</option>)}
                 </select>
               </div>
             ))}
-            <div>
-              <label className="text-xs text-gray-500">Fecha y hora de inicio</label>
-              <input type="datetime-local" className="w-full border rounded-lg px-3 py-2 text-sm mt-1" value={form.startAt} onChange={e => setForm({...form, startAt: e.target.value})} required />
+            <div className="form-group">
+              <label className="form-label">Fecha y hora de inicio</label>
+              <input type="datetime-local" className="form-input" value={form.startAt} onChange={e => setForm({...form, startAt: e.target.value})} required />
             </div>
-            <button type="submit" className="w-full bg-blue-700 text-white py-2 rounded-lg text-sm hover:bg-blue-800">Crear cita</button>
+            <button type="submit" className="btn btn-primary btn-full">Crear cita</button>
           </form>
         </Modal>
       )}
@@ -128,13 +255,13 @@ export default function AppointmentsPage() {
       {/* Cancelar cita */}
       {showCancel && (
         <Modal title="Cancelar cita" onClose={() => setShowCancel(false)}>
-          <form onSubmit={handleCancel} className="space-y-3">
-            {error && <p className="text-red-500 text-sm">{error}</p>}
-            <div>
-              <label className="text-xs text-gray-500">Motivo de cancelación</label>
-              <textarea className="w-full border rounded-lg px-3 py-2 text-sm mt-1" rows={3} value={cancelReason} onChange={e => setCancelReason(e.target.value)} required />
+          <form onSubmit={handleCancel} className="form-stack">
+            {error && <p className="error-message">{error}</p>}
+            <div className="form-group">
+              <label className="form-label">Motivo de cancelación</label>
+              <textarea className="form-textarea" rows={3} value={cancelReason} onChange={e => setCancelReason(e.target.value)} required />
             </div>
-            <button type="submit" className="w-full bg-red-600 text-white py-2 rounded-lg text-sm hover:bg-red-700">Confirmar cancelación</button>
+            <button type="submit" className="btn btn-danger btn-full">Confirmar cancelación</button>
           </form>
         </Modal>
       )}
@@ -142,13 +269,13 @@ export default function AppointmentsPage() {
       {/* Completar cita */}
       {showComplete && (
         <Modal title="Completar cita" onClose={() => setShowComplete(false)}>
-          <form onSubmit={handleComplete} className="space-y-3">
-            {error && <p className="text-red-500 text-sm">{error}</p>}
-            <div>
-              <label className="text-xs text-gray-500">Observaciones (opcional)</label>
-              <textarea className="w-full border rounded-lg px-3 py-2 text-sm mt-1" rows={3} value={observations} onChange={e => setObservations(e.target.value)} />
+          <form onSubmit={handleComplete} className="form-stack">
+            {error && <p className="error-message">{error}</p>}
+            <div className="form-group">
+              <label className="form-label">Observaciones (opcional)</label>
+              <textarea className="form-textarea" rows={3} value={observations} onChange={e => setObservations(e.target.value)} />
             </div>
-            <button type="submit" className="w-full bg-green-600 text-white py-2 rounded-lg text-sm hover:bg-green-700">Marcar como completada</button>
+            <button type="submit" className="btn btn-success btn-full">Marcar como completada</button>
           </form>
         </Modal>
       )}

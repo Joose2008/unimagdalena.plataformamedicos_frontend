@@ -1,50 +1,111 @@
-import client from './client';
+const BASE_URL = 'http://localhost:8080';
 
-// ── Patients ──────────────────────────────────────────────
-export const getPatients = () => client.get('/api/patients');
-export const getPatient = (id) => client.get(`/api/patients/${id}`);
-export const createPatient = (data) => client.post('/api/patients', data);
-export const updatePatient = (id, data) => client.put(`/api/patients/${id}`, data);
+const buildUrl = (path, params) => {
+  const url = new URL(path, BASE_URL);
 
-// ── Specialties ───────────────────────────────────────────
-export const getSpecialties = () => client.get('/api/specialties');
-export const createSpecialty = (data) => client.post('/api/specialties', data);
+  if (params) {
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        url.searchParams.append(key, value);
+      }
+    });
+  }
 
-// ── Doctors ───────────────────────────────────────────────
-export const getDoctors = () => client.get('/api/doctors');
-export const getDoctor = (id) => client.get(`/api/doctors/${id}`);
-export const createDoctor = (data) => client.post('/api/doctors', data);
-export const updateDoctor = (id, data) => client.put(`/api/doctors/${id}`, data);
+  return url.toString();
+};
 
-// ── Offices ───────────────────────────────────────────────
-export const getOffices = () => client.get('/api/offices');
-export const createOffice = (data) => client.post('/api/offices', data);
-export const updateOffice = (id, data) => client.put(`/api/offices/${id}`, data);
+const parseJson = async (response) => {
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+};
 
-// ── Appointment Types ─────────────────────────────────────
-export const getAppointmentTypes = () => client.get('/api/appointment-types');
-export const createAppointmentType = (data) => client.post('/api/appointment-types', data);
+const request = async (path, options = {}) => {
+  const hasBody = Object.prototype.hasOwnProperty.call(options, 'body');
+  const token = localStorage.getItem('token');
+  const headers = {
+    ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  const response = await fetch(buildUrl(path, options.params), {
+    method: options.method || 'GET',
+    headers,
+    body: hasBody ? JSON.stringify(options.body) : undefined,
+  });
+  const data = await parseJson(response);
 
-// ── Doctor Schedules ──────────────────────────────────────
-export const getDoctorSchedules = (doctorId) => client.get(`/api/doctors/${doctorId}/schedules`);
-export const createDoctorSchedule = (doctorId, data) => client.post(`/api/doctors/${doctorId}/schedules`, data);
+  if (!response.ok) {
+    throw new Error(data?.message || 'Error en la solicitud');
+  }
 
-// ── Appointments ──────────────────────────────────────────
-export const getAppointments = () => client.get('/api/appointments');
-export const getAppointment = (id) => client.get(`/api/appointments/${id}`);
-export const createAppointment = (data) => client.post('/api/appointments', data);
-export const confirmAppointment = (id) => client.put(`/api/appointments/${id}/confirm`);
-export const cancelAppointment = (id, data) => client.put(`/api/appointments/${id}/cancel`, data);
-export const completeAppointment = (id, data) => client.put(`/api/appointments/${id}/complete`, data);
-export const noShowAppointment = (id) => client.put(`/api/appointments/${id}/no-show`);
+  return data;
+};
 
-// ── Availability ──────────────────────────────────────────
+const writeRequest = (path, method, data = {}) =>
+  request(path, { method, body: data });
+
+// Auth
+export const login = (data) => writeRequest('/api/auth/login', 'POST', data);
+
+// Users
+export const createUser = (data) => writeRequest('/api/users', 'POST', data);
+export const getRoles = () => request('/api/users/roles');
+
+// Patients
+export const getPatients = () => request('/api/patients');
+export const getPatient = (id) => request(`/api/patients/${id}`);
+export const searchPatients = (q) => request('/api/patients/search', { params: { q } });
+export const createPatient = (data) => writeRequest('/api/patients', 'POST', data);
+export const updatePatient = (id, data) => writeRequest(`/api/patients/${id}`, 'PUT', data);
+
+// Specialties
+export const getSpecialties = () => request('/api/specialties');
+export const createSpecialty = (data) => writeRequest('/api/specialties', 'POST', data);
+export const updateSpecialty = (id, data) => writeRequest(`/api/specialties/${id}`, 'PUT', data);
+export const deactivateSpecialty = (id) => request(`/api/specialties/${id}/desactivar`, { method: 'PATCH' });
+
+// Doctors
+export const getDoctors = () => request('/api/doctors');
+export const getDoctor = (id) => request(`/api/doctors/${id}`);
+export const searchDoctors = (q) => request('/api/doctors/search', { params: { q } });
+export const createDoctor = (data) => writeRequest('/api/doctors', 'POST', data);
+export const updateDoctor = (id, data) => writeRequest(`/api/doctors/${id}`, 'PUT', data);
+
+// Offices
+export const getOffices = () => request('/api/offices');
+export const createOffice = (data) => writeRequest('/api/offices', 'POST', data);
+export const updateOffice = (id, data) => writeRequest(`/api/offices/${id}`, 'PUT', data);
+
+// Appointment Types
+export const getAppointmentTypes = () => request('/api/appointment-types');
+export const createAppointmentType = (data) => writeRequest('/api/appointment-types', 'POST', data);
+export const updateAppointmentType = (id, data) => writeRequest(`/api/appointment-types/${id}`, 'PUT', data);
+export const deactivateAppointmentType = (id) => request(`/api/appointment-types/${id}/desactivar`, { method: 'PATCH' });
+
+// Doctor Schedules
+export const getDoctorSchedules = (doctorId) => request(`/api/doctors/${doctorId}/schedules`);
+export const createDoctorSchedule = (doctorId, data) =>
+  writeRequest(`/api/doctors/${doctorId}/schedules`, 'POST', data);
+export const updateDoctorSchedule = (doctorId, scheduleId, data) =>
+  writeRequest(`/api/doctors/${doctorId}/schedules/${scheduleId}`, 'PUT', data);
+export const deleteDoctorSchedule = (doctorId, scheduleId) =>
+  request(`/api/doctors/${doctorId}/schedules/${scheduleId}`, { method: 'DELETE' });
+
+// Appointments
+export const getAppointments = (status) => request('/api/appointments', { params: { status } });
+export const getAppointment = (id) => request(`/api/appointments/${id}`);
+export const createAppointment = (data) => writeRequest('/api/appointments', 'POST', data);
+export const confirmAppointment = (id) => writeRequest(`/api/appointments/${id}/confirm`, 'PUT');
+export const cancelAppointment = (id, data) => writeRequest(`/api/appointments/${id}/cancel`, 'PUT', data);
+export const completeAppointment = (id, data) => writeRequest(`/api/appointments/${id}/complete`, 'PUT', data);
+export const noShowAppointment = (id) => writeRequest(`/api/appointments/${id}/no-show`, 'PUT');
+
+// Availability
 export const getAvailableSlots = (doctorId, date, appointmentTypeId) =>
-  client.get(`/api/availability/doctors/${doctorId}`, { params: { date, appointmentTypeId } });
+  request(`/api/availability/doctors/${doctorId}`, { params: { date, appointmentTypeId } });
 
-// ── Reports ───────────────────────────────────────────────
+// Reports
 export const getOfficeOccupancy = (start, end) =>
-  client.get('/api/reports/office-occupancy', { params: { start, end } });
-export const getDoctorProductivity = () => client.get('/api/reports/doctor-productivity');
+  request('/api/reports/office-occupancy', { params: { start, end } });
+export const getDoctorProductivity = () => request('/api/reports/doctor-productivity');
 export const getNoShowPatients = (start, end) =>
-  client.get('/api/reports/no-show-patients', { params: { start, end } });
+  request('/api/reports/no-show-patients', { params: { start, end } });
