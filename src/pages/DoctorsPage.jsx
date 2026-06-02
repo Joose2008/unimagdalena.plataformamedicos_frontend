@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import { getDoctors, createDoctor, updateDoctor, getSpecialties } from '../api/services';
+import { useNavigate } from 'react-router-dom';
+import { createDoctor, getDoctors, getSpecialties, updateDoctor } from '../api/services';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
+import { hasRole } from '../utils/auth';
 
 const empty = { name: '', licenceNumber: '', email: '', specialtyId: '' };
 
 export default function DoctorsPage() {
+  const navigate = useNavigate();
   const [doctors, setDoctors] = useState([]);
   const [specialties, setSpecialties] = useState([]);
   const [showModal, setShowModal] = useState(false);
@@ -14,13 +17,31 @@ export default function DoctorsPage() {
   const [error, setError] = useState('');
 
   const load = () => {
-    getDoctors().then(r => setDoctors(r.data));
-    getSpecialties().then(r => setSpecialties(r.data));
+    getDoctors().then(setDoctors);
+    getSpecialties().then(setSpecialties);
   };
+
   useEffect(() => { load(); }, []);
 
-  const openCreate = () => { setForm(empty); setEditId(null); setError(''); setShowModal(true); };
-  const openEdit = (d) => { setForm({ name: d.name, licenceNumber: d.licenceNumber, email: d.email, specialtyId: d.specialty.id, active: d.active }); setEditId(d.id); setError(''); setShowModal(true); };
+  const openCreate = () => {
+    setForm(empty);
+    setEditId(null);
+    setError('');
+    setShowModal(true);
+  };
+
+  const openEdit = (doctor) => {
+    setForm({
+      name: doctor.name,
+      licenceNumber: doctor.licenceNumber,
+      email: doctor.email,
+      specialtyId: doctor.specialty.id,
+      active: doctor.active,
+    });
+    setEditId(doctor.id);
+    setError('');
+    setShowModal(true);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -30,7 +51,7 @@ export default function DoctorsPage() {
       setShowModal(false);
       load();
     } catch (err) {
-      setError(err.response?.data?.message || 'Error al guardar');
+      setError(err.message || 'Error al guardar');
     }
   };
 
@@ -38,45 +59,56 @@ export default function DoctorsPage() {
     { key: 'name', label: 'Nombre' },
     { key: 'licenceNumber', label: 'Licencia' },
     { key: 'email', label: 'Email' },
-    { key: 'specialty', label: 'Especialidad', render: r => r.specialty?.name },
-    { key: 'active', label: 'Activo', render: r => r.active ? '✅' : '❌' },
+    { key: 'specialty', label: 'Especialidad', render: row => row.specialty?.name },
+    { key: 'active', label: 'Activo', render: row => row.active ? 'Si' : 'No' },
   ];
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-gray-800">Doctores</h1>
-        <button onClick={openCreate} className="bg-blue-700 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-800">+ Nuevo doctor</button>
+      <div className="page-header">
+        <h1 className="page-title">Doctores</h1>
+        {hasRole('ADMIN') && (
+          <button onClick={openCreate} className="btn btn-primary">+ Nuevo doctor</button>
+        )}
       </div>
 
-      <Table columns={columns} data={doctors} actions={(d) => (
-        <button onClick={() => openEdit(d)} className="text-blue-600 hover:underline text-xs">Editar</button>
+      <Table columns={columns} data={doctors} actions={(doctor) => (
+        <div className="action-group">
+          {hasRole('ADMIN') && (
+            <button onClick={() => openEdit(doctor)} className="link-button">Editar</button>
+          )}
+          <button onClick={() => navigate(`/doctors/${doctor.id}/schedules`)} className="link-button">Horarios</button>
+        </div>
       )} />
 
       {showModal && (
         <Modal title={editId ? 'Editar doctor' : 'Nuevo doctor'} onClose={() => setShowModal(false)}>
-          <form onSubmit={handleSubmit} className="space-y-3">
-            {error && <p className="text-red-500 text-sm">{error}</p>}
-            {[['name','Nombre'],['licenceNumber','Número de licencia'],['email','Email']].map(([field, label]) => (
-              <div key={field}>
-                <label className="text-xs text-gray-500">{label}</label>
-                <input className="w-full border rounded-lg px-3 py-2 text-sm mt-1" value={form[field] || ''} onChange={e => setForm({...form, [field]: e.target.value})} required />
+          <form onSubmit={handleSubmit} className="form-stack">
+            {error && <p className="error-message">{error}</p>}
+            {[
+              ['name', 'Nombre'],
+              ['licenceNumber', 'Numero de licencia'],
+              ['email', 'Email'],
+            ].map(([field, label]) => (
+              <div key={field} className="form-group">
+                <label className="form-label">{label}</label>
+                <input className="form-input" value={form[field] || ''} onChange={e => setForm({ ...form, [field]: e.target.value })} required />
               </div>
             ))}
-            <div>
-              <label className="text-xs text-gray-500">Especialidad</label>
-              <select className="w-full border rounded-lg px-3 py-2 text-sm mt-1" value={form.specialtyId} onChange={e => setForm({...form, specialtyId: e.target.value})} required>
+            <div className="form-group">
+              <label className="form-label">Especialidad</label>
+              <select className="form-select" value={form.specialtyId} onChange={e => setForm({ ...form, specialtyId: e.target.value })} required>
                 <option value="">Seleccionar...</option>
-                {specialties.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {specialties.map(specialty => <option key={specialty.id} value={specialty.id}>{specialty.name}</option>)}
               </select>
             </div>
             {editId && (
-              <div className="flex items-center gap-2">
-                <input type="checkbox" id="active" checked={form.active || false} onChange={e => setForm({...form, active: e.target.checked})} />
-                <label htmlFor="active" className="text-sm text-gray-600">Activo</label>
+              <div className="checkbox-field">
+                <input type="checkbox" id="active" checked={form.active || false} onChange={e => setForm({ ...form, active: e.target.checked })} />
+                <label htmlFor="active" className="checkbox-label">Activo</label>
               </div>
             )}
-            <button type="submit" className="w-full bg-blue-700 text-white py-2 rounded-lg text-sm hover:bg-blue-800">Guardar</button>
+            <button type="submit" className="btn btn-primary btn-full">Guardar</button>
           </form>
         </Modal>
       )}

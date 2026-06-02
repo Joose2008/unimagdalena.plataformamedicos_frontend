@@ -1,56 +1,89 @@
+import { useState } from 'react';
 import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom';
 import PatientsPage from './pages/PatientsPage';
 import DoctorsPage from './pages/DoctorsPage';
+import DoctorSchedulesPage from './pages/DoctorSchedulesPage';
 import SpecialtiesPage from './pages/SpecialtiesPage';
 import OfficesPage from './pages/OfficesPage';
 import AppointmentTypesPage from './pages/AppointmentTypesPage';
 import AppointmentsPage from './pages/AppointmentsPage';
 import AvailabilityPage from './pages/AvailabilityPage';
 import ReportsPage from './pages/ReportsPage';
+import LoginPage from './pages/LoginPage';
+import DashboardPage from './pages/DashboardPage';
+import UsersPage from './pages/UsersPage';
+import { getRole, getToken, getUsername, logout } from './utils/auth';
 
 const navItems = [
-  { to: '/patients', label: 'Pacientes' },
-  { to: '/doctors', label: 'Doctores' },
-  { to: '/specialties', label: 'Especialidades' },
-  { to: '/offices', label: 'Consultorios' },
-  { to: '/appointment-types', label: 'Tipos de Cita' },
-  { to: '/appointments', label: 'Citas' },
-  { to: '/availability', label: 'Disponibilidad' },
-  { to: '/reports', label: 'Reportes' },
+  { to: '/', label: 'Dashboard', roles: ['ADMIN', 'DOCTOR', 'RECEPTIONIST'] },
+  { to: '/users', label: 'Usuarios', roles: ['ADMIN'] },
+  { to: '/patients', label: 'Pacientes', roles: ['ADMIN', 'RECEPTIONIST'] },
+  { to: '/doctors', label: 'Doctores', roles: ['ADMIN', 'RECEPTIONIST', 'DOCTOR'] },
+  { to: '/specialties', label: 'Especialidades', roles: ['ADMIN'] },
+  { to: '/offices', label: 'Consultorios', roles: ['ADMIN'] },
+  { to: '/appointment-types', label: 'Tipos de Cita', roles: ['ADMIN'] },
+  { to: '/appointments', label: 'Citas', roles: ['ADMIN', 'RECEPTIONIST', 'DOCTOR'] },
+  { to: '/availability', label: 'Disponibilidad', roles: ['ADMIN', 'RECEPTIONIST', 'DOCTOR'] },
+  { to: '/reports', label: 'Reportes', roles: ['ADMIN'] },
 ];
 
 export default function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(Boolean(getToken()));
+  const username = getUsername();
+  const role = getRole();
+
+  const handleLogin = () => {
+    setIsAuthenticated(Boolean(getToken()));
+  };
+
+  const handleLogout = () => {
+    logout();
+    setIsAuthenticated(false);
+  };
+
+  if (!isAuthenticated) {
+    return <LoginPage onLogin={handleLogin} />;
+  }
+
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-gray-50 flex">
-        {/* Sidebar */}
-        <aside className="w-56 bg-blue-800 text-white flex flex-col">
-          <div className="p-5 border-b border-blue-700">
-            <h1 className="text-lg font-bold leading-tight">🏥 Consultorios<br/>Universitarios</h1>
+      <div className="app-shell">
+        <aside className="sidebar">
+          <div className="sidebar-brand">
+            <h1 className="sidebar-title">Consultorios<br/>Universitarios</h1>
+            {(username || role) && (
+              <div className="sidebar-user">
+                {username && <p>{username}</p>}
+                {role && <p>{role}</p>}
+              </div>
+            )}
           </div>
-          <nav className="flex-1 p-3 space-y-1">
-            {navItems.map(({ to, label }) => (
+          <nav className="sidebar-nav">
+            {navItems.filter(item => item.roles.includes(role)).map(({ to, label }) => (
               <NavLink
                 key={to}
                 to={to}
                 className={({ isActive }) =>
-                  `block px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    isActive ? 'bg-white text-blue-800' : 'text-blue-100 hover:bg-blue-700'
-                  }`
+                  `sidebar-link${isActive ? ' sidebar-link-active' : ''}`
                 }
               >
                 {label}
               </NavLink>
             ))}
           </nav>
+          <div className="sidebar-footer">
+            <button onClick={handleLogout} className="btn btn-soft-neutral btn-full">Cerrar sesion</button>
+          </div>
         </aside>
 
-        {/* Main content */}
-        <main className="flex-1 p-8 overflow-auto">
+        <main className="main-content">
           <Routes>
-            <Route path="/" element={<PatientsPage />} />
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/users" element={<UsersPage />} />
             <Route path="/patients" element={<PatientsPage />} />
             <Route path="/doctors" element={<DoctorsPage />} />
+            <Route path="/doctors/:id/schedules" element={<DoctorSchedulesPage />} />
+            <Route path="/doctores/:id/horarios" element={<DoctorSchedulesPage />} />
             <Route path="/specialties" element={<SpecialtiesPage />} />
             <Route path="/offices" element={<OfficesPage />} />
             <Route path="/appointment-types" element={<AppointmentTypesPage />} />
