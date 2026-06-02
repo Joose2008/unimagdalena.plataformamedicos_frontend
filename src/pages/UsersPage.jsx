@@ -10,6 +10,7 @@ export default function UsersPage() {
   const [form, setForm] = useState(empty);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     getRoles().then(setRoles).catch(err => setError(err.message || 'Error al cargar roles'));
@@ -58,14 +59,25 @@ export default function UsersPage() {
           </div>
           <div className="form-group">
             <label className="form-label">Contrasena</label>
-            <input
-              type="password"
-              className="form-input"
-              value={form.password}
-              onChange={e => setForm({ ...form, password: e.target.value })}
-              required
-              minLength={8}
-            />
+            <div style={{ position: 'relative' }}>
+              <input
+                type={showPassword ? 'text' : 'password'}
+                className="form-input"
+                value={form.password}
+                onChange={e => setForm({ ...form, password: e.target.value })}
+                style={{ paddingRight: '2.5rem' }}
+                required
+                minLength={8}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                style={{ position: 'absolute', right: '0.5rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.1rem', padding: '0.25rem', lineHeight: 1 }}
+                tabIndex={-1}
+              >
+                {showPassword ? '🙈' : '👁️'}
+              </button>
+            </div>
           </div>
           <div className="form-group">
             <label className="form-label">Roles</label>

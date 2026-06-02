@@ -7,12 +7,12 @@ import {
   getDoctorSchedules,
   updateDoctorSchedule,
 } from '../api/services';
-import Table from '../components/Table';
 import Modal from '../components/Modal';
 import { hasRole } from '../utils/auth';
 
 const emptySchedule = { dayOfWeek: 'MONDAY', startTime: '', endTime: '' };
 const daysOfWeek = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+const dayShortLabels = ['Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab', 'Dom'];
 const dayLabels = {
   MONDAY: 'Lunes',
   TUESDAY: 'Martes',
@@ -100,11 +100,11 @@ export default function DoctorSchedulesPage() {
     }
   };
 
-  const columns = [
-    { key: 'dayOfWeek', label: 'Dia', render: row => dayLabels[row.dayOfWeek] || row.dayOfWeek },
-    { key: 'startTime', label: 'Inicio' },
-    { key: 'endTime', label: 'Fin' },
-  ];
+  const scheduleMap = {};
+  daysOfWeek.forEach(day => { scheduleMap[day] = []; });
+  schedules.forEach(s => {
+    if (scheduleMap[s.dayOfWeek]) scheduleMap[s.dayOfWeek].push(s);
+  });
 
   return (
     <div className="page-stack">
@@ -124,18 +124,35 @@ export default function DoctorSchedulesPage() {
       {success && <p className="success-message">{success}</p>}
       {error && <p className="error-message">{error}</p>}
 
-      <Table
-        columns={columns}
-        data={schedules}
-        actions={(schedule) => (
-          <div className="action-group">
-            <button onClick={() => openEdit(schedule)} className="link-button">Editar</button>
-            {hasRole('ADMIN') && (
-              <button onClick={() => handleDelete(schedule)} className="link-button link-button-danger">Eliminar</button>
-            )}
-          </div>
-        )}
-      />
+      <div className="week-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '0.5rem', marginBottom: '1.5rem' }}>
+        {daysOfWeek.map((day, i) => {
+          const daySchedules = scheduleMap[day];
+          return (
+            <div key={day} className="card" style={{ padding: '0.75rem', minHeight: '6rem' }}>
+              <div style={{ textAlign: 'center', marginBottom: '0.5rem', fontWeight: 600, fontSize: '0.85rem' }}>
+                {dayShortLabels[i]}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                {daySchedules.length > 0 ? (
+                  daySchedules.map(s => (
+                    <div key={s.id} className="btn btn-sm btn-soft-primary" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.15rem', fontSize: '0.75rem', padding: '0.35rem 0.5rem', cursor: 'default' }}>
+                      <span>{s.startTime} — {s.endTime}</span>
+                      <div style={{ display: 'flex', gap: '0.35rem', fontSize: '0.7rem' }}>
+                        <button onClick={(e) => { e.stopPropagation(); openEdit(s); }} className="link-button" style={{ fontSize: '0.7rem' }}>Editar</button>
+                        {hasRole('ADMIN') && (
+                          <button onClick={(e) => { e.stopPropagation(); handleDelete(s); }} className="link-button link-button-danger" style={{ fontSize: '0.7rem' }}>Eliminar</button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <span style={{ fontSize: '0.7rem', color: '#bbb', textAlign: 'center', marginTop: '0.5rem' }}>Sin horario</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
 
       <form onSubmit={handleSubmit} className="card form-grid">
         <div className="form-group">
