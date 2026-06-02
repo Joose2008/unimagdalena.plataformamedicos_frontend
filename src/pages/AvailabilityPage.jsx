@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { getDoctors, getAppointmentTypes, getAvailableSlots } from '../api/services';
+import {
+  getDoctors, getAppointmentTypes, getAvailableSlots,
+  createAppointment, searchPatients, getOffices,
+} from '../api/services';
+import Modal from '../components/Modal';
 
 const DAYS = ['Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab', 'Dom'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -29,16 +33,30 @@ const formatWeekRange = (mon) => {
 export default function AvailabilityPage() {
   const [doctors, setDoctors] = useState([]);
   const [types, setTypes] = useState([]);
+  const [offices, setOffices] = useState([]);
   const [doctorId, setDoctorId] = useState('');
   const [typeId, setTypeId] = useState('');
   const [weekStart, setWeekStart] = useState(() => getMonday(new Date()));
   const [slotsByDay, setSlotsByDay] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const [showCreate, setShowCreate] = useState(false);
+  const [createDoctorId, setCreateDoctorId] = useState('');
+  const [createStartAt, setCreateStartAt] = useState('');
+  const [patientQuery, setPatientQuery] = useState('');
+  const [patientSuggestions, setPatientSuggestions] = useState([]);
+  const [patientId, setPatientId] = useState('');
+  const [createOfficeId, setCreateOfficeId] = useState('');
+  const [createTypeId, setCreateTypeId] = useState('');
+  const [createError, setCreateError] = useState('');
+  const [createSuccess, setCreateSuccess] = useState('');
 
   useEffect(() => {
     getDoctors().then(setDoctors);
     getAppointmentTypes().then(setTypes);
+    getOffices().then(setOffices);
   }, []);
 
   useEffect(() => {
@@ -63,7 +81,50 @@ export default function AvailabilityPage() {
       })
       .catch(err => setError(err.message || 'Error al consultar disponibilidad'))
       .finally(() => setLoading(false));
-  }, [doctorId, typeId, weekStart]);
+  }, [doctorId, typeId, weekStart, refreshKey]);
+
+  useEffect(() => {
+    if (!showCreate || patientQuery.trim().length < 2 || patientId) {
+      setPatientSuggestions([]);
+      return;
+    }
+    searchPatients(patientQuery).then(setPatientSuggestions).catch(() => setPatientSuggestions([]));
+  }, [patientQuery, patientId, showCreate]);
+
+  const openCreateModal = (slotStartAt) => {
+    setCreateDoctorId(doctorId);
+    setCreateStartAt(slotStartAt);
+    setCreateOfficeId('');
+    setCreateTypeId(typeId);
+    setPatientQuery('');
+    setPatientSuggestions([]);
+    setPatientId('');
+    setCreateError('');
+    setCreateSuccess('');
+    setShowCreate(true);
+  };
+
+  const handleCreateSubmit = async (e) => {
+    e.preventDefault();
+    if (!patientId) { setCreateError('Selecciona un paciente de las sugerencias.'); return; }
+
+    try {
+      await createAppointment({
+        patientId,
+        doctorId: createDoctorId,
+        officeId: createOfficeId,
+        appointmentTypeId: createTypeId,
+        startAt: createStartAt,
+      });
+      setCreateSuccess('Cita creada correctamente.');
+      setTimeout(() => {
+        setShowCreate(false);
+        setRefreshKey(k => k + 1);
+      }, 1000);
+    } catch (err) {
+      setCreateError(err.message || 'Error al crear cita');
+    }
+  };
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
@@ -118,7 +179,7 @@ export default function AvailabilityPage() {
                       <span style={{ fontSize: '0.75rem', color: '#999' }}>...</span>
                     ) : slots.length > 0 ? (
                       slots.map((s, i) => (
-                        <span key={i} className="btn btn-sm btn-soft-primary" style={{ cursor: 'default', fontSize: '0.75rem', padding: '0.15rem 0.5rem', textAlign: 'center' }}>
+                        <span key={i} className="btn btn-sm btn-soft-primary" style={{ cursor: 'pointer', fontSize: '0.75rem', padding: '0.15rem 0.5rem', textAlign: 'center' }} onClick={() => openCreateModal(s.startAt)}>
                           {new Date(s.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       ))
@@ -135,6 +196,54 @@ export default function AvailabilityPage() {
 
       {(!doctorId || !typeId) && (
         <p className="text-muted" style={{ textAlign: 'center', marginTop: '2rem' }}>Selecciona un doctor y tipo de cita para ver la disponibilidad semanal.</p>
+      )}
+
+      {showCreate && (
+        <Modal title="Crear cita desde disponibilidad" onClose={() => setShowCreate(false)}>
+          <form onSubmit={handleCreateSubmit} className="form-stack">
+            {createSuccess && <p className="success-message">{createSuccess}</p>}
+            {createError && <p className="error-message">{createError}</p>}
+
+            <div className="form-group">
+              <label className="form-label">Paciente</label>
+              <input
+                className="form-input"
+                value={patientQuery}
+                onChange={e => { setPatientQuery(e.target.value); setPatientId(''); }}
+                placeholder="Buscar por documento"
+                required
+              />
+              {patientSuggestions.length > 0 && (
+                <div className="suggestion-list">
+                  {patientSuggestions.map(p => (
+                    <button type="button" key={p.id} className="suggestion-item" onClick={() => { setPatientId(p.id); setPatientQuery(`${p.name} - ${p.documentNumber}`); setPatientSuggestions([]); }}>
+                      <span>{p.name}</span>
+                      <small>{p.documentNumber}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Consultorio</label>
+              <select className="form-select" value={createOfficeId} onChange={e => setCreateOfficeId(e.target.value)} required>
+                <option value="">Seleccionar...</option>
+                {offices.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Tipo de cita</label>
+              <select className="form-select" value={createTypeId} onChange={e => setCreateTypeId(e.target.value)} required>
+                <option value="">Seleccionar...</option>
+                {types.map(t => <option key={t.id} value={t.id}>{t.name} ({t.durationMinutes} min)</option>)}
+              </select>
+            </div>
+
+            <button type="submit" className="btn btn-primary btn-full">Crear cita</button>
+          </form>
+        </Modal>
       )}
     </div>
   );

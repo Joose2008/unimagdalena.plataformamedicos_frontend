@@ -121,15 +121,20 @@ export default function AppointmentsPage() {
     catch (err) { setError(err.message || 'Error'); }
   };
 
+  const translateError = (msg) => {
+    if (msg?.includes('before its start time')) return 'No se puede realizar esta accion antes de la hora de inicio de la cita';
+    return msg || 'Error';
+  };
+
   const handleComplete = async (e) => {
     e.preventDefault();
     try { await completeAppointment(selectedId, { observations }); setShowComplete(false); setObservations(''); load(activeFilter); }
-    catch (err) { setError(err.message || 'Error'); }
+    catch (err) { setError(translateError(err.message)); }
   };
 
   const handleNoShow = async (id) => {
     try { await noShowAppointment(id); load(activeFilter); }
-    catch (err) { alert(err.message || 'Error'); }
+    catch (err) { alert(translateError(err.message)); }
   };
 
   const columns = [
