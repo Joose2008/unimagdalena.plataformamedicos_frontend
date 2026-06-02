@@ -91,7 +91,7 @@ export const deleteDoctorSchedule = (doctorId, scheduleId) =>
   request(`/api/doctors/${doctorId}/schedules/${scheduleId}`, { method: 'DELETE' });
 
 // Appointments
-export const getAppointments = () => request('/api/appointments');
+export const getAppointments = (status) => request('/api/appointments', { params: { status } });
 export const getAppointment = (id) => request(`/api/appointments/${id}`);
 export const createAppointment = (data) => writeRequest('/api/appointments', 'POST', data);
 export const confirmAppointment = (id) => writeRequest(`/api/appointments/${id}/confirm`, 'PUT');

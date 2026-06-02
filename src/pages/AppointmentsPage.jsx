@@ -16,6 +16,14 @@ const STATUS_CLASSES = {
   NO_SHOW: 'badge-no-show',
 };
 
+const FILTERS = [
+  { key: 'ACTIVE', label: 'Activas' },
+  { key: 'COMPLETED', label: 'Completadas' },
+  { key: 'CANCELLED', label: 'Canceladas' },
+  { key: 'NO_SHOW', label: 'No Show' },
+  { key: 'ALL', label: 'Todas' },
+];
+
 export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState([]);
   const [offices, setOffices] = useState([]);
@@ -32,13 +40,16 @@ export default function AppointmentsPage() {
   const [observations, setObservations] = useState('');
   const [form, setForm] = useState({ patientId: '', doctorId: '', officeId: '', appointmentTypeId: '', startAt: '' });
   const [error, setError] = useState('');
+  const [activeFilter, setActiveFilter] = useState('ACTIVE');
+  const [loading, setLoading] = useState(false);
 
-  const load = () => {
-    getAppointments().then(setAppointments);
+  const load = (filter) => {
+    setLoading(true);
+    getAppointments(filter).then(setAppointments).finally(() => setLoading(false));
     getOffices().then(setOffices);
     getAppointmentTypes().then(setTypes);
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load('ACTIVE'); }, []);
 
   useEffect(() => {
     if (!showCreate || patientQuery.trim().length < 2 || form.patientId) {
@@ -77,7 +88,7 @@ export default function AppointmentsPage() {
       await createAppointment({ ...form, startAt: form.startAt });
       setShowCreate(false);
       resetCreateForm();
-      load();
+      load(activeFilter);
     } catch (err) { setError(err.message || 'Error al crear cita'); }
   };
 
@@ -100,24 +111,24 @@ export default function AppointmentsPage() {
   };
 
   const handleConfirm = async (id) => {
-    try { await confirmAppointment(id); load(); }
+    try { await confirmAppointment(id); load(activeFilter); }
     catch (err) { alert(err.message || 'Error'); }
   };
 
   const handleCancel = async (e) => {
     e.preventDefault();
-    try { await cancelAppointment(selectedId, { cancellationReason: cancelReason }); setShowCancel(false); setCancelReason(''); load(); }
+    try { await cancelAppointment(selectedId, { cancellationReason: cancelReason }); setShowCancel(false); setCancelReason(''); load(activeFilter); }
     catch (err) { setError(err.message || 'Error'); }
   };
 
   const handleComplete = async (e) => {
     e.preventDefault();
-    try { await completeAppointment(selectedId, { observations }); setShowComplete(false); setObservations(''); load(); }
+    try { await completeAppointment(selectedId, { observations }); setShowComplete(false); setObservations(''); load(activeFilter); }
     catch (err) { setError(err.message || 'Error'); }
   };
 
   const handleNoShow = async (id) => {
-    try { await noShowAppointment(id); load(); }
+    try { await noShowAppointment(id); load(activeFilter); }
     catch (err) { alert(err.message || 'Error'); }
   };
 
@@ -140,6 +151,21 @@ export default function AppointmentsPage() {
           <button onClick={openCreate} className="btn btn-primary">+ Nueva cita</button>
         )}
       </div>
+
+      <div className="filter-bar">
+        {FILTERS.map(f => (
+          <button
+            key={f.key}
+            className={`btn btn-sm ${activeFilter === f.key ? 'btn-primary' : 'btn-soft-neutral'}`}
+            disabled={loading}
+            onClick={() => { setActiveFilter(f.key); load(f.key); }}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {loading && <p className="text-muted">Cargando citas...</p>}
 
       <Table columns={columns} data={appointments} actions={(a) => (
         <div className="action-group">
