@@ -3,9 +3,8 @@ import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom';
 import PatientsPage from './pages/PatientsPage';
 import DoctorsPage from './pages/DoctorsPage';
 import DoctorSchedulesPage from './pages/DoctorSchedulesPage';
-import SpecialtiesPage from './pages/SpecialtiesPage';
+import CatalogsPage from './pages/CatalogsPage';
 import OfficesPage from './pages/OfficesPage';
-import AppointmentTypesPage from './pages/AppointmentTypesPage';
 import AppointmentsPage from './pages/AppointmentsPage';
 import AvailabilityPage from './pages/AvailabilityPage';
 import ReportsPage from './pages/ReportsPage';
@@ -19,9 +18,8 @@ const navItems = [
   { to: '/users', label: 'Usuarios', roles: ['ADMIN'] },
   { to: '/patients', label: 'Pacientes', roles: ['ADMIN', 'RECEPTIONIST'] },
   { to: '/doctors', label: 'Doctores', roles: ['ADMIN', 'RECEPTIONIST', 'DOCTOR'] },
-  { to: '/specialties', label: 'Especialidades', roles: ['ADMIN'] },
+  { to: '/catalogos', label: 'Catalogo', roles: ['ADMIN'] },
   { to: '/offices', label: 'Consultorios', roles: ['ADMIN'] },
-  { to: '/appointment-types', label: 'Tipos de Cita', roles: ['ADMIN'] },
   { to: '/appointments', label: 'Citas', roles: ['ADMIN', 'RECEPTIONIST', 'DOCTOR'] },
   { to: '/availability', label: 'Disponibilidad', roles: ['ADMIN', 'RECEPTIONIST', 'DOCTOR'] },
   { to: '/reports', label: 'Reportes', roles: ['ADMIN'] },
@@ -84,9 +82,8 @@ export default function App() {
             <Route path="/doctors" element={<DoctorsPage />} />
             <Route path="/doctors/:id/schedules" element={<DoctorSchedulesPage />} />
             <Route path="/doctores/:id/horarios" element={<DoctorSchedulesPage />} />
-            <Route path="/specialties" element={<SpecialtiesPage />} />
+            <Route path="/catalogos" element={<CatalogsPage />} />
             <Route path="/offices" element={<OfficesPage />} />
-            <Route path="/appointment-types" element={<AppointmentTypesPage />} />
             <Route path="/appointments" element={<AppointmentsPage />} />
             <Route path="/availability" element={<AvailabilityPage />} />
             <Route path="/reports" element={<ReportsPage />} />
