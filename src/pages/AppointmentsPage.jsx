@@ -190,7 +190,7 @@ export default function AppointmentsPage() {
                   setPatientQuery(e.target.value);
                   setForm({ ...form, patientId: '' });
                 }}
-                placeholder="Buscar por documento o nombre"
+                placeholder="Buscar por documento"
                 required
               />
               {patientSuggestions.length > 0 && (
@@ -213,7 +213,7 @@ export default function AppointmentsPage() {
                   setDoctorQuery(e.target.value);
                   setForm({ ...form, doctorId: '' });
                 }}
-                placeholder="Buscar por licencia o nombre"
+                placeholder="Buscar por licencia"
                 required
               />
               {doctorSuggestions.length > 0 && (
